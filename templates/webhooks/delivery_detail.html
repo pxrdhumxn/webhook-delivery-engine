@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}Delivery {{ delivery.id }} — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">
+      Delivery Detail
+      {% if delivery.is_replay %}<span class="tag tag-replay" style="font-size:12px;">Manual Replay</span>{% endif %}
+    </h1>
+    <p class="page-subtitle mono">{{ delivery.id }}</p>
+  </div>
+  <div class="header-actions">
+    <span class="badge badge-{{ delivery.status }}">{{ delivery.get_status_display }}</span>
+    {% if can_replay %}
+      <form method="post" action="{% url 'webhooks:delivery_replay' delivery.id %}" class="inline-form"
+            data-confirm="Create a manual replay for this event? A new delivery ID will be created while keeping the original event ID and preserving this delivery's history.">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary">Manual Replay</button>
+      </form>
+    {% endif %}
+    <a class="btn btn-ghost" href="{% url 'webhooks:delivery_list' %}">Back</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="kv-grid">
+    <div>
+      <div class="kv-label">Event</div>
+      <div class="kv-value">
+        <a class="mono" href="{% url 'webhooks:event_detail' delivery.event.id %}">{{ delivery.event.event_type }}</a>
+        <div class="dim mono" style="font-size:11.5px;">{{ delivery.event.id }}</div>
+      </div>
+    </div>
+    <div>
+      <div class="kv-label">Endpoint</div>
+      <div class="kv-value">
+        {% if delivery.endpoint.status != 'deleted' %}
+          <a href="{% url 'webhooks:endpoint_detail' delivery.endpoint.id %}">{{ delivery.endpoint.name }}</a>
+        {% else %}
+          {{ delivery.endpoint.name }} <span class="tag">deleted</span>
+        {% endif %}
+        <div class="dim mono" style="font-size:11.5px;">{{ delivery.destination_url }}</div>
+      </div>
+    </div>
+    <div>
+      <div class="kv-label">Attempts</div>
+      <div class="kv-value mono">{{ delivery.attempt_count }} / {{ delivery.max_attempts }}</div>
+    </div>
+    <div>
+      <div class="kv-label">Last HTTP Status</div>
+      <div class="kv-value mono">{{ delivery.last_status_code|default:"—" }}</div>
+    </div>
+    <div>
+      <div class="kv-label">Next Scheduled Retry</div>
+      <div class="kv-value">
+        {% if delivery.status == 'retrying' and delivery.next_attempt_at %}
+          {{ delivery.next_attempt_at|date:"Y-m-d H:i:s" }} UTC
+        {% elif delivery.status == 'pending' and delivery.endpoint.status == 'paused' %}
+          Deferred (endpoint paused)
+        {% else %}
+          —
+        {% endif %}
+      </div>
+    </div>
+    <div>
+      <div class="kv-label">Completed</div>
+      <div class="kv-value">
+        {% if delivery.completed_at %}
+          {{ delivery.completed_at|date:"Y-m-d H:i:s" }} UTC
+        {% else %}
+          —
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if delivery.last_error_message %}
+    <div class="alert alert-warning mt-2 mb-0">
+      <strong>Last error ({{ delivery.last_error_category }}):</strong> {{ delivery.last_error_message }}
+    </div>
+  {% endif %}
+
+  {% if delivery.replay_of %}
+    <div class="alert alert-info mt-2 mb-0">
+      Replayed from original delivery <a class="mono" href="{% url 'webhooks:delivery_detail' delivery.replay_of.id %}">{{ delivery.replay_of.id }}</a> (event ID preserved).
+    </div>
+  {% endif %}
+</div>
+
+{% if replays %}
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Linked Manual Replays ({{ replays|length }})</h2>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Replay Delivery ID</th>
+            <th>Status</th>
+            <th>Attempts</th>
+            <th>Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in replays %}
+            <tr>
+              <td class="mono"><a href="{% url 'webhooks:delivery_detail' r.id %}">{{ r.id }}</a></td>
+              <td><span class="badge badge-{{ r.status }}">{{ r.get_status_display }}</span></td>
+              <td class="mono">{{ r.attempt_count }}/{{ r.max_attempts }}</td>
+              <td class="muted">{{ r.created_at|date:"Y-m-d H:i:s" }} UTC</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Attempt Timeline ({{ attempts|length }})</h2>
+  </div>
+  {% if attempts %}
+    {% for attempt in attempts %}
+      <div class="attempt-item">
+        <div class="attempt-header">
+          <div>
+            <strong>Attempt #{{ attempt.attempt_number }}</strong>
+            <span class="dim mono" style="margin-left:8px; font-size:12px;">{{ attempt.id }}</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            {% if attempt.status_code %}
+              <span class="badge {% if attempt.status_code >= 200 and attempt.status_code < 300 %}badge-succeeded{% elif attempt.status_code == 408 or attempt.status_code == 429 or attempt.status_code >= 500 %}badge-retrying{% else %}badge-exhausted{% endif %}">
+                HTTP {{ attempt.status_code }}
+              </span>
+            {% elif attempt.error_category %}
+              <span class="badge badge-exhausted">{{ attempt.error_category }}</span>
+            {% else %}
+              <span class="badge badge-in_progress">In Progress</span>
+            {% endif %}
+            {% if attempt.duration_ms is not None %}
+              <span class="tag">{{ attempt.duration_ms }} ms</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="kv-grid mb-2">
+          <div>
+            <div class="kv-label">Started</div>
+            <div class="kv-value mono">{{ attempt.started_at|date:"Y-m-d H:i:s" }} UTC</div>
+          </div>
+          <div>
+            <div class="kv-label">Finished</div>
+            <div class="kv-value mono">{% if attempt.finished_at %}{{ attempt.finished_at|date:"Y-m-d H:i:s" }} UTC{% else %}—{% endif %}</div>
+          </div>
+          <div>
+            <div class="kv-label">Signature Timestamp</div>
+            <div class="kv-value mono">{{ attempt.request_timestamp|default:"—" }}</div>
+          </div>
+          <div>
+            <div class="kv-label">Next Retry Scheduled</div>
+            <div class="kv-value mono">{% if attempt.next_retry_at %}{{ attempt.next_retry_at|date:"Y-m-d H:i:s" }} UTC{% else %}—{% endif %}</div>
+          </div>
+        </div>
+
+        {% if attempt.error_message %}
+          <div class="field-error mb-2"><strong>{{ attempt.error_category }}:</strong> {{ attempt.error_message }}</div>
+        {% endif %}
+
+        {% if attempt.response_preview %}
+          <div class="kv-label">
+            Response Preview (bounded, sanitized)
+            {% if attempt.response_truncated %}<span class="tag">truncated</span>{% endif %}
+          </div>
+          <pre class="code-block"><code>{{ attempt.response_preview }}</code></pre>
+        {% endif %}
+      </div>
+    {% endfor %}
+  {% else %}
+    <div class="empty-state">
+      <h3>No attempts recorded yet</h3>
+      <p>The background worker has not attempted this delivery yet.</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Endpoints — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Destination Endpoints</h1>
+    <p class="page-subtitle">Register HTTP/HTTPS endpoints and subscribe them to event types. Signing secrets are never exposed in lists.</p>
+  </div>
+  <div class="header-actions">
+    <a class="btn btn-primary" href="{% url 'webhooks:endpoint_create' %}">New Endpoint</a>
+  </div>
+</div>
+
+<div class="pill-tabs mb-2" aria-label="Filter endpoints by status">
+  <a class="pill-tab {% if not status_filter %}active{% endif %}" href="{% url 'webhooks:endpoint_list' %}">All</a>
+  <a class="pill-tab {% if status_filter == 'active' %}active{% endif %}" href="?status=active">Active</a>
+  <a class="pill-tab {% if status_filter == 'paused' %}active{% endif %}" href="?status=paused">Paused</a>
+</div>
+
+{% if endpoints %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Endpoint &amp; URL</th>
+          <th>Subscribed Events</th>
+          <th>Status</th>
+          <th>Deliveries</th>
+          <th>Timeout</th>
+          <th class="text-right">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ep in endpoints %}
+          <tr>
+            <td style="max-width:185px;">
+              <a href="{% url 'webhooks:endpoint_detail' ep.id %}"><strong>{{ ep.name }}</strong></a>
+              <div class="dim mono truncate" style="font-size:11px; max-width:175px;" title="{{ ep.url }}">{{ ep.url }}</div>
+            </td>
+            <td>
+              {% for et in ep.event_types %}
+                <span class="tag">{{ et }}</span>
+              {% endfor %}
+            </td>
+            <td class="nowrap"><span class="badge badge-{{ ep.status }}">{{ ep.get_status_display }}</span></td>
+            <td class="mono nowrap">
+              {{ ep.delivery_total }}
+              {% if ep.exhausted_total > 0 %}
+                <span class="dim">({{ ep.exhausted_total }})</span>
+              {% endif %}
+            </td>
+            <td class="mono nowrap">{{ ep.timeout_seconds }}s</td>
+            <td class="text-right nowrap">
+              <a class="btn btn-ghost btn-sm" href="{% url 'webhooks:endpoint_detail' ep.id %}">Manage</a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <div class="card">
+    <div class="empty-state">
+      <h3>No endpoints registered</h3>
+      <p>Create your first destination endpoint to start receiving signed webhook events.</p>
+      <a class="btn btn-primary" href="{% url 'webhooks:endpoint_create' %}">Create Endpoint</a>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-subtitle">
+      Real database metrics for your account over the last {{ window_days }} days
+      ({{ summary.window_start|date:"Y-m-d" }} to {{ summary.window_end|date:"Y-m-d" }} UTC).
+    </p>
+  </div>
+  <div class="header-actions">
+    <div class="pill-tabs" aria-label="Reporting window">
+      <a class="pill-tab {% if window_days == 7 %}active{% endif %}" href="?window=7">7d</a>
+      <a class="pill-tab {% if window_days == 30 %}active{% endif %}" href="?window=30">30d</a>
+      <a class="pill-tab {% if window_days == 90 %}active{% endif %}" href="?window=90">90d</a>
+    </div>
+    <a class="btn btn-primary" href="{% url 'webhooks:publish_event' %}">Publish Event</a>
+  </div>
+</div>
+
+<div class="metrics-grid">
+  <div class="metric-card">
+    <div class="metric-label">Published Events ({{ window_days }}d)</div>
+    <div class="metric-value">{{ summary.published_events }}</div>
+    <div class="metric-note">{{ summary.active_endpoints }} active · {{ summary.paused_endpoints }} paused endpoints</div>
+  </div>
+
+  <div class="metric-card">
+    <div class="metric-label">Delivery Success Rate ({{ window_days }}d)</div>
+    <div class="metric-value">
+      {% if summary.success_rate is not None %}
+        {{ summary.success_rate }}%
+      {% else %}
+        No data
+      {% endif %}
+    </div>
+    <div class="metric-note">
+      {% if summary.terminal_denominator > 0 %}
+        {{ summary.succeeded_deliveries }} succeeded / {{ summary.terminal_denominator }} terminal
+      {% else %}
+        Denominator: succeeded + exhausted (0)
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="metric-card">
+    <div class="metric-label">Pending / Retrying (Live)</div>
+    <div class="metric-value">{{ summary.pending_or_retrying }}</div>
+    <div class="metric-note">Includes in-progress &amp; paused-deferred deliveries</div>
+  </div>
+
+  <div class="metric-card">
+    <div class="metric-label">Exhausted (Live)</div>
+    <div class="metric-value">{{ summary.exhausted_deliveries_total }}</div>
+    <div class="metric-note">
+      {{ summary.exhausted_deliveries_window }} exhausted in last {{ window_days }}d
+      {% if summary.avg_latency_ms is not None %}
+        · Avg latency {{ summary.avg_latency_ms }}ms
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-header">
+    <h2 class="card-title">Recent Deliveries</h2>
+    <a class="btn btn-ghost btn-sm" href="{% url 'webhooks:delivery_list' %}">View all</a>
+  </div>
+  {% if summary.recent_deliveries %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Event</th>
+            <th>Endpoint</th>
+            <th>Status</th>
+            <th>HTTP</th>
+            <th>Attempts</th>
+            <th>Created (UTC)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in summary.recent_deliveries %}
+            <tr>
+              <td class="nowrap">
+                <a href="{% url 'webhooks:delivery_detail' d.id %}" class="mono">{{ d.event.event_type }}</a>
+                {% if d.is_replay %}<span class="tag tag-replay">replay</span>{% endif %}
+              </td>
+              <td class="truncate" title="{{ d.endpoint.name }}">{{ d.endpoint.name }}</td>
+              <td class="nowrap"><span class="badge badge-{{ d.status }}">{{ d.get_status_display }}</span></td>
+              <td class="mono nowrap">{{ d.last_status_code|default:"—" }}</td>
+              <td class="mono nowrap">{{ d.attempt_count }}/{{ d.max_attempts }}</td>
+              <td class="muted nowrap">{{ d.created_at|date:"M d, H:i" }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>No deliveries yet</h3>
+      <p>No delivery records exist for your account. Publish an event to send real webhooks.</p>
+      <a class="btn btn-primary btn-sm" href="{% url 'webhooks:publish_event' %}">Publish Event</a>
+    </div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <div class="card-header">
+    <h2 class="card-title">Recent Events</h2>
+    <a class="btn btn-ghost btn-sm" href="{% url 'webhooks:event_list' %}">View all</a>
+  </div>
+  {% if summary.recent_events %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Event ID</th>
+            <th>Event Type</th>
+            <th>Initial Deliveries</th>
+            <th>Published</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ev in summary.recent_events %}
+            <tr>
+              <td class="mono nowrap"><a href="{% url 'webhooks:event_detail' ev.id %}" title="{{ ev.id }}">{{ ev.id|stringformat:"s"|slice:":8" }}…</a></td>
+              <td><span class="tag">{{ ev.event_type }}</span></td>
+              <td class="mono">{{ ev.delivery_count }}</td>
+              <td class="muted nowrap">{{ ev.created_at|date:"M d, H:i:s" }} UTC</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>No data</h3>
+      <p>Events published from the UI or REST API will appear here.</p>
+      <a class="btn btn-ghost btn-sm" href="{% url 'webhooks:endpoint_list' %}">Manage Endpoints</a>
+    </div>
+  {% endif %}
+</section>
+{% endblock %}

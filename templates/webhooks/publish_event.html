@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Publish Event — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Publish Event</h1>
+    <p class="page-subtitle">Record an immutable JSON event and durably enqueue deliveries to all matching endpoints.</p>
+  </div>
+  <div class="header-actions">
+    <a class="btn btn-ghost" href="{% url 'webhooks:event_list' %}">Event History</a>
+  </div>
+</div>
+
+<div class="card" style="max-width: 820px;">
+  {% if form.non_field_errors %}
+    <div class="alert alert-error">
+      {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+    </div>
+  {% endif %}
+
+  <form method="post" class="form-stack">
+    {% csrf_token %}
+    <div class="form-field">
+      <label for="{{ form.event_type.id_for_label }}">Event Type</label>
+      {{ form.event_type }}
+      <div class="field-help">{{ form.event_type.help_text }}</div>
+      {% if known_event_types %}
+        <div class="mt-1">
+          <span class="dim" style="font-size:12px;">Subscribed types:</span>
+          {% for et in known_event_types %}
+            <button type="button" class="tag" style="cursor:pointer;" data-event-chip="{{ et }}">{{ et }}</button>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% for err in form.event_type.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+    </div>
+
+    <div class="form-field">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+        <label for="{{ form.payload_json.id_for_label }}" style="margin-bottom:0;">JSON Payload</label>
+        <button type="button" class="btn btn-ghost btn-sm" data-format-json>Format JSON</button>
+      </div>
+      <textarea
+        name="{{ form.payload_json.name }}"
+        id="id_payload_json"
+        rows="12"
+        class="input mono code-editor"
+        spellcheck="false"
+        data-max-bytes="{{ max_payload_bytes }}"
+      >{{ form.payload_json.value|default:'' }}</textarea>
+      <div id="json-validation-status" class="field-help">Checking JSON…</div>
+      <div class="field-help">{{ form.payload_json.help_text }} Max size: {{ max_payload_bytes }} bytes.</div>
+      {% for err in form.payload_json.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.idempotency_key.id_for_label }}">Idempotency Key (optional)</label>
+      {{ form.idempotency_key }}
+      <div class="field-help">{{ form.idempotency_key.help_text }}</div>
+      {% for err in form.idempotency_key.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+    </div>
+
+    <div class="header-actions">
+      <button type="submit" class="btn btn-primary">Publish Event</button>
+      <span class="dim" style="font-size:12.5px;">Events with no matching endpoints are still stored with 0 deliveries.</span>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,73 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%238b5cf6'/%3E%3Ctext x='16' y='21' font-family='monospace' font-size='14' font-weight='700' text-anchor='middle' fill='%23ffffff'%3EWH%3C/text%3E%3C/svg%3E">
+  <title>{% block title %}Webhook Delivery Engine{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" data-sidebar>
+      <a class="brand" href="{% url 'webhooks:dashboard' %}">
+        <span class="brand-mark">WH</span>
+        <span>
+          <span class="brand-title">Webhook Delivery Engine</span><br>
+          <span class="brand-subtitle">At-least-once delivery</span>
+        </span>
+      </a>
+
+      <nav class="nav" aria-label="Main navigation">
+        <div class="nav-section-label">Operations</div>
+        <a class="nav-link {% if nav_section == 'dashboard' %}active{% endif %}" href="{% url 'webhooks:dashboard' %}">Dashboard</a>
+        <a class="nav-link {% if nav_section == 'endpoints' %}active{% endif %}" href="{% url 'webhooks:endpoint_list' %}">Endpoints</a>
+        <a class="nav-link {% if nav_section == 'publish' %}active{% endif %}" href="{% url 'webhooks:publish_event' %}">Publish Event</a>
+        <a class="nav-link {% if nav_section == 'events' %}active{% endif %}" href="{% url 'webhooks:event_list' %}">Events</a>
+        <a class="nav-link {% if nav_section == 'deliveries' %}active{% endif %}" href="{% url 'webhooks:delivery_list' %}">Deliveries</a>
+
+        <div class="nav-section-label">Developer</div>
+        <a class="nav-link {% if nav_section == 'api_access' %}active{% endif %}" href="{% url 'webhooks:api_access' %}">API Access</a>
+        <a class="nav-link {% if nav_section == 'docs' %}active{% endif %}" href="{% url 'webhooks:docs' %}">Documentation</a>
+        <a class="nav-link" href="/api/docs/" target="_blank" rel="noopener">OpenAPI Docs ↗</a>
+        {% if user.is_staff %}
+        <a class="nav-link" href="/admin/">Django Admin</a>
+        {% endif %}
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-chip">
+          <span class="user-name" title="{{ user.username }}">{{ user.username }}</span>
+          <form method="post" action="{% url 'accounts:logout' %}" class="inline-form">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-ghost btn-sm">Sign out</button>
+          </form>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <div class="mobile-topbar">
+        <button type="button" class="btn btn-sm" data-menu-toggle aria-label="Toggle menu">Menu</button>
+        <strong>Webhook Delivery Engine</strong>
+        <span class="dim">{{ user.username }}</span>
+      </div>
+
+      <main class="content">
+        {% if messages %}
+          {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info' }}" role="status">
+              {{ message }}
+            </div>
+          {% endfor %}
+        {% endif %}
+
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <script src="{% static 'js/app.js' %}"></script>
+</body>
+</html>

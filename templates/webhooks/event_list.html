@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}Events — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Events</h1>
+    <p class="page-subtitle">Immutable log of every event published under your account.</p>
+  </div>
+  <div class="header-actions">
+    <a class="btn btn-primary" href="{% url 'webhooks:publish_event' %}">Publish Event</a>
+  </div>
+</div>
+
+<form method="get" class="filter-bar">
+  <div class="filter-group" style="flex:1; min-width:240px;">
+    <label for="event-search">Search event type, ID, or idempotency key</label>
+    <input id="event-search" type="text" name="q" value="{{ query }}" class="input" placeholder="e.g. order.created or req-123">
+  </div>
+  <button type="submit" class="btn">Search</button>
+  {% if query %}
+    <a class="btn btn-ghost" href="{% url 'webhooks:event_list' %}">Clear</a>
+  {% endif %}
+</form>
+
+{% if page_obj.object_list %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Event ID</th>
+          <th>Event Type</th>
+          <th>Idempotency Key</th>
+          <th>Initial Deliveries</th>
+          <th>Replays</th>
+          <th>Created</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ev in page_obj.object_list %}
+          <tr>
+            <td class="mono nowrap"><a href="{% url 'webhooks:event_detail' ev.id %}" title="{{ ev.id }}">{{ ev.id|stringformat:"s"|slice:":8" }}…</a></td>
+            <td class="nowrap"><span class="tag">{{ ev.event_type }}</span></td>
+            <td class="mono muted truncate" title="{{ ev.idempotency_key|default:'' }}">{{ ev.idempotency_key|default:"—" }}</td>
+            <td class="mono nowrap">
+              {% if ev.delivery_count == 0 %}
+                <span class="dim">0 (none)</span>
+              {% else %}
+                {{ ev.delivery_count }}
+              {% endif %}
+            </td>
+            <td class="mono nowrap">{{ ev.replay_count }}</td>
+            <td class="muted nowrap">{{ ev.created_at|date:"M d, H:i:s" }} UTC</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} total)</span>
+    <div class="pagination-links">
+      {% if page_obj.has_previous %}
+        <a class="btn btn-ghost btn-sm" href="?page={{ page_obj.previous_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}">Previous</a>
+      {% endif %}
+      {% if page_obj.has_next %}
+        <a class="btn btn-ghost btn-sm" href="?page={{ page_obj.next_page_number }}{% if query %}&q={{ query|urlencode }}{% endif %}">Next</a>
+      {% endif %}
+    </div>
+  </div>
+{% else %}
+  <div class="card">
+    <div class="empty-state">
+      <h3>No events found</h3>
+      <p>{% if query %}No events match "{{ query }}".{% else %}Publish your first JSON event to see it recorded here.{% endif %}</p>
+      <a class="btn btn-primary" href="{% url 'webhooks:publish_event' %}">Publish Event</a>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

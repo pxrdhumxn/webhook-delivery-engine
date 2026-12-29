@@ -1,0 +1,49 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in — Webhook Delivery Engine</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <main class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark">WH</span>
+        <div>
+          <div class="brand-title">Webhook Delivery Engine</div>
+          <div class="brand-subtitle">Durable event delivery workbench</div>
+        </div>
+      </div>
+
+      <h1 class="auth-title">Sign in</h1>
+      <p class="muted mb-2">Access your destination endpoints, events, and delivery logs.</p>
+
+      {% if form.non_field_errors %}
+        <div class="alert alert-error">
+          {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+        </div>
+      {% endif %}
+
+      <form method="post" class="form-stack">
+        {% csrf_token %}
+        <div class="form-field">
+          <label for="{{ form.username.id_for_label }}">Username</label>
+          {{ form.username }}
+        </div>
+        <div class="form-field">
+          <label for="{{ form.password.id_for_label }}">Password</label>
+          {{ form.password }}
+        </div>
+        <button type="submit" class="btn btn-primary">Sign in</button>
+      </form>
+
+      <div class="auth-footer">
+        Need an account? <a href="{% url 'accounts:register' %}">Create one</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

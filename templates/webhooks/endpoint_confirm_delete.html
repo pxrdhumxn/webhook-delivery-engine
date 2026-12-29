@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Delete {{ endpoint.name }} — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Delete Endpoint</h1>
+    <p class="page-subtitle">This soft-deletes the endpoint and preserves all historical delivery records.</p>
+  </div>
+</div>
+
+<div class="card" style="max-width: 620px;">
+  <p>Are you sure you want to delete <strong>{{ endpoint.name }}</strong> (<span class="mono">{{ endpoint.url }}</span>)?</p>
+  <div class="alert alert-warning">
+    <strong>{{ pending_count }}</strong> pending or retrying delivery record(s) will be marked <strong>cancelled</strong> immediately. Completed deliveries and attempt timelines remain preserved for auditing.
+  </div>
+  <form method="post" class="header-actions">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Confirm Delete</button>
+    <a class="btn btn-ghost" href="{% url 'webhooks:endpoint_detail' endpoint.id %}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}{{ endpoint.name }} — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ endpoint.name }}</h1>
+    <p class="page-subtitle mono">{{ endpoint.url }}</p>
+  </div>
+  <div class="header-actions">
+    <span class="badge badge-{{ endpoint.status }}">{{ endpoint.get_status_display }}</span>
+    <a class="btn" href="{% url 'webhooks:endpoint_edit' endpoint.id %}">Edit</a>
+    {% if endpoint.status == 'active' %}
+      <form method="post" action="{% url 'webhooks:endpoint_pause' endpoint.id %}" class="inline-form">
+        {% csrf_token %}
+        <button type="submit" class="btn">Pause</button>
+      </form>
+    {% elif endpoint.status == 'paused' %}
+      <form method="post" action="{% url 'webhooks:endpoint_resume' endpoint.id %}" class="inline-form">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary">Resume</button>
+      </form>
+    {% endif %}
+    <a class="btn btn-danger" href="{% url 'webhooks:endpoint_delete' endpoint.id %}">Delete</a>
+  </div>
+</div>
+
+{% if revealed_secret %}
+  <div class="secret-reveal-box" role="alert">
+    <strong>
+      {% if revealed_secret.reason == 'rotated' %}
+        New signing secret generated (v{{ endpoint.secret_version }})
+      {% else %}
+        Signing secret generated — copy it now
+      {% endif %}
+    </strong>
+    <p class="muted mt-1 mb-0">
+      This plaintext secret is shown <strong>only once</strong> and is encrypted at rest using Fernet.
+      {% if revealed_secret.reason == 'rotated' %}
+        Any pending or retrying deliveries for this endpoint will be signed with this new secret on their next attempt.
+      {% endif %}
+    </p>
+    <div class="secret-row">
+      <div class="secret-value" id="revealed-signing-secret">{{ revealed_secret.secret }}</div>
+      <button type="button" class="btn btn-primary" data-copy-target="revealed-signing-secret">Copy secret</button>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Endpoint Details</h2>
+    <span class="dim mono">ID: {{ endpoint.id }}</span>
+  </div>
+  <div class="kv-grid">
+    <div>
+      <div class="kv-label">Status</div>
+      <div class="kv-value"><span class="badge badge-{{ endpoint.status }}">{{ endpoint.get_status_display }}</span></div>
+    </div>
+    <div>
+      <div class="kv-label">Request Timeout</div>
+      <div class="kv-value mono">{{ endpoint.timeout_seconds }} seconds</div>
+    </div>
+    <div>
+      <div class="kv-label">Pending / Retrying</div>
+      <div class="kv-value mono">{{ pending_count }}</div>
+    </div>
+    <div>
+      <div class="kv-label">Signing Secret Version</div>
+      <div class="kv-value mono">v{{ endpoint.secret_version }}</div>
+    </div>
+    <div>
+      <div class="kv-label">Created</div>
+      <div class="kv-value">{{ endpoint.created_at|date:"Y-m-d H:i:s" }} UTC</div>
+    </div>
+    <div>
+      <div class="kv-label">Updated</div>
+      <div class="kv-value">{{ endpoint.updated_at|date:"Y-m-d H:i:s" }} UTC</div>
+    </div>
+  </div>
+
+  {% if endpoint.description %}
+    <div class="mt-2">
+      <div class="kv-label">Description</div>
+      <div class="kv-value">{{ endpoint.description }}</div>
+    </div>
+  {% endif %}
+
+  <div class="mt-2">
+    <div class="kv-label">Subscribed Event Types</div>
+    <div>
+      {% for et in endpoint.event_types %}
+        <span class="tag">{{ et }}</span>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="alert alert-info mt-2 mb-0">
+    <strong>Edit &amp; pause behavior:</strong> Editing the destination URL affects future deliveries only; existing deliveries keep the snapshotted URL recorded at creation time. Subscription changes apply to future events. While paused, pending deliveries are deferred until resumed.
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Signing Secret Management</h2>
+    {% if endpoint.secret_rotated_at %}
+      <span class="dim">Last rotated {{ endpoint.secret_rotated_at|date:"Y-m-d H:i:s" }} UTC</span>
+    {% endif %}
+  </div>
+  <p class="muted mt-0">
+    Signing secrets are encrypted at rest and never displayed after creation. Rotating the secret immediately replaces the active signing key; <strong>pending and retrying deliveries will be signed with the new secret on their next attempt</strong> because every attempt generates a fresh timestamp and HMAC-SHA256 signature.
+  </p>
+  <form method="post" action="{% url 'webhooks:endpoint_rotate_secret' endpoint.id %}"
+        data-confirm="Rotate signing secret? Pending and retrying deliveries will use the new secret immediately on their next attempt. Update your receiver to avoid signature verification failures.">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Rotate Signing Secret</button>
+  </form>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Recent Deliveries</h2>
+    <a class="btn btn-ghost btn-sm" href="{% url 'webhooks:delivery_list' %}?endpoint={{ endpoint.id }}">Filter all deliveries</a>
+  </div>
+  {% if recent_deliveries %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Event</th>
+            <th>Status</th>
+            <th>HTTP</th>
+            <th>Attempts</th>
+            <th>Created</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in recent_deliveries %}
+            <tr>
+              <td>
+                <a class="mono" href="{% url 'webhooks:delivery_detail' d.id %}">{{ d.event.event_type }}</a>
+                {% if d.is_replay %}<span class="tag tag-replay">replay</span>{% endif %}
+              </td>
+              <td><span class="badge badge-{{ d.status }}">{{ d.get_status_display }}</span></td>
+              <td class="mono">{{ d.last_status_code|default:"—" }}</td>
+              <td class="mono">{{ d.attempt_count }}/{{ d.max_attempts }}</td>
+              <td class="muted">{{ d.created_at|date:"Y-m-d H:i:s" }} UTC</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>No deliveries yet</h3>
+      <p>No events have been delivered to this endpoint yet.</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

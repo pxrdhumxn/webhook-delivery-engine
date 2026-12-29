@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}API Access — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">API Access &amp; Settings</h1>
+    <p class="page-subtitle">Manage your personal DRF API token for external integrations.</p>
+  </div>
+  <div class="header-actions">
+    <a class="btn btn-ghost" href="/api/docs/" target="_blank" rel="noopener">OpenAPI Swagger ↗</a>
+    <a class="btn btn-ghost" href="/api/redoc/" target="_blank" rel="noopener">ReDoc ↗</a>
+  </div>
+</div>
+
+{% if revealed_token %}
+  <div class="secret-reveal-box" role="alert">
+    <strong>Your new API token — copy it now</strong>
+    <p class="muted mt-1 mb-0">This token will not be shown again in full. Send it as <span class="mono">Authorization: Token &lt;token&gt;</span>.</p>
+    <div class="secret-row">
+      <div class="secret-value" id="revealed-api-token">{{ revealed_token }}</div>
+      <button type="button" class="btn btn-primary" data-copy-target="revealed-api-token">Copy token</button>
+    </div>
+  </div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Authentication Token</h2>
+    {% if token %}
+      <span class="badge badge-active">Active</span>
+    {% else %}
+      <span class="badge badge-cancelled">Not created</span>
+    {% endif %}
+  </div>
+
+  {% if token %}
+    <div class="kv-grid mb-2">
+      <div>
+        <div class="kv-label">Masked Token</div>
+        <div class="kv-value mono">{{ masked_token }}</div>
+      </div>
+      <div>
+        <div class="kv-label">Created</div>
+        <div class="kv-value">{{ token.created|date:"Y-m-d H:i:s" }} UTC</div>
+      </div>
+    </div>
+  {% else %}
+    <p class="muted mt-0">You do not currently have an active API token. Same-origin dashboard views use session authentication with CSRF protection.</p>
+  {% endif %}
+
+  <div class="header-actions">
+    <form method="post"
+          {% if token %}data-confirm="Rotate your API token? The previous token will stop working immediately."{% endif %}>
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create_or_rotate">
+      <button type="submit" class="btn btn-primary">{% if token %}Rotate Token{% else %}Generate Token{% endif %}</button>
+    </form>
+
+    {% if token %}
+      <form method="post" data-confirm="Revoke your API token immediately? External clients using it will receive HTTP 401.">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="revoke">
+        <button type="submit" class="btn btn-danger">Revoke Token</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="card-title">Security &amp; Usage Notes</h2>
+  <div class="alert alert-warning mt-2">
+    <strong>HTTPS required in production:</strong> Always serve API token authentication exclusively over HTTPS so bearer/token headers are encrypted in transit. Plain HTTP is intended strictly for local loopback development.
+  </div>
+  <p class="muted">API tokens are redacted from application logs. Rate limit for manual replay actions is <span class="mono">{{ replay_rate_limit }}</span> per authenticated user.</p>
+  <pre class="code-block">curl -X POST http://localhost:8010/api/v1/events/ \
+  -H "Authorization: Token YOUR_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1001-created" \
+  -d '{"event_type":"order.created","payload":{"order_id":"ord_1001","amount_cents":4900}}'</pre>
+</div>
+{% endblock %}

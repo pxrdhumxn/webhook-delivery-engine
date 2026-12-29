@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Deliveries — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Deliveries</h1>
+    <p class="page-subtitle">Filter by delivery status, destination endpoint, or creation date.</p>
+  </div>
+</div>
+
+<form method="get" class="filter-bar">
+  <div class="filter-group">
+    <label for="filter-status">Status</label>
+    <select id="filter-status" name="status" class="input">
+      <option value="">All statuses</option>
+      {% for value, label in status_choices %}
+        <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="filter-group" style="min-width:210px;">
+    <label for="filter-endpoint">Endpoint</label>
+    <select id="filter-endpoint" name="endpoint" class="input">
+      <option value="">All endpoints</option>
+      {% for ep in endpoints %}
+        <option value="{{ ep.id }}" {% if filters.endpoint == ep.id|stringformat:"s" %}selected{% endif %}>
+          {{ ep.name }}{% if ep.status == 'deleted' %} (deleted){% endif %}
+        </option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="filter-group">
+    <label for="filter-from">From date</label>
+    <input id="filter-from" type="date" name="date_from" value="{{ filters.date_from }}" class="input">
+  </div>
+  <div class="filter-group">
+    <label for="filter-to">To date</label>
+    <input id="filter-to" type="date" name="date_to" value="{{ filters.date_to }}" class="input">
+  </div>
+  <button type="submit" class="btn btn-primary">Apply</button>
+  <a class="btn btn-ghost" href="{% url 'webhooks:delivery_list' %}">Reset</a>
+</form>
+
+{% if page_obj.object_list %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Delivery</th>
+          <th>Event Type</th>
+          <th>Endpoint</th>
+          <th>Status</th>
+          <th>HTTP</th>
+          <th>Attempts</th>
+          <th>Next Retry</th>
+          <th>Created (UTC)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for d in page_obj.object_list %}
+          <tr>
+            <td class="mono nowrap">
+              <a href="{% url 'webhooks:delivery_detail' d.id %}" title="{{ d.id }}">{{ d.id|stringformat:"s"|slice:":8" }}…</a>
+              {% if d.is_replay %}<span class="tag tag-replay">replay</span>{% endif %}
+            </td>
+            <td class="mono nowrap">{{ d.event.event_type }}</td>
+            <td class="truncate" style="max-width:170px;" title="{{ d.endpoint.name }}">{{ d.endpoint.name }}</td>
+            <td class="nowrap"><span class="badge badge-{{ d.status }}">{{ d.get_status_display }}</span></td>
+            <td class="mono nowrap">{{ d.last_status_code|default:"—" }}</td>
+            <td class="mono nowrap">{{ d.attempt_count }}/{{ d.max_attempts }}</td>
+            <td class="muted nowrap">
+              {% if d.status == 'retrying' and d.next_attempt_at %}
+                {{ d.next_attempt_at|date:"H:i:s" }}
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td class="muted nowrap">{{ d.created_at|date:"M d, H:i" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pagination">
+    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} total)</span>
+    <div class="pagination-links">
+      {% if page_obj.has_previous %}
+        <a class="btn btn-ghost btn-sm" href="?page={{ page_obj.previous_page_number }}&status={{ filters.status }}&endpoint={{ filters.endpoint }}&date_from={{ filters.date_from }}&date_to={{ filters.date_to }}">Previous</a>
+      {% endif %}
+      {% if page_obj.has_next %}
+        <a class="btn btn-ghost btn-sm" href="?page={{ page_obj.next_page_number }}&status={{ filters.status }}&endpoint={{ filters.endpoint }}&date_from={{ filters.date_from }}&date_to={{ filters.date_to }}">Next</a>
+      {% endif %}
+    </div>
+  </div>
+{% else %}
+  <div class="card">
+    <div class="empty-state">
+      <h3>No deliveries found</h3>
+      <p>Adjust your filters or publish a new event.</p>
+      <a class="btn btn-primary" href="{% url 'webhooks:publish_event' %}">Publish Event</a>
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Documentation — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Documentation</h1>
+    <p class="page-subtitle">Protocol reference for publishing events, verifying HMAC signatures, retries, and deduplication.</p>
+  </div>
+  <div class="header-actions">
+    <a class="btn btn-ghost" href="/api/docs/" target="_blank" rel="noopener">Interactive OpenAPI Docs ↗</a>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="card-title">1. At-Least-Once Delivery &amp; Deduplication</h2>
+  <p class="muted">
+    Webhook Delivery Engine guarantees <strong>at-least-once delivery</strong>, not exactly-once delivery.
+    Duplicate deliveries can occur when a worker crashes after your receiver accepts a request, during network timeouts,
+    or when a user triggers a manual replay.
+  </p>
+  <p class="muted mb-0">
+    Your receiver <strong>must deduplicate</strong> using the stable <span class="mono">X-Webhook-Event-Id</span> header
+    (stored with a unique constraint in your database).
+  </p>
+</div>
+
+<div class="card">
+  <h2 class="card-title">2. Publishing Events &amp; Idempotency</h2>
+  <p class="muted">
+    Send <span class="mono">POST /api/v1/events/</span> with <span class="mono">event_type</span> and a JSON object <span class="mono">payload</span>
+    (max {{ max_payload_bytes }} bytes). Include an optional <span class="mono">Idempotency-Key</span> header scoped to your account:
+  </p>
+  <ul class="muted">
+    <li>Same key + equivalent <span class="mono">event_type</span> and <span class="mono">payload</span> → returns HTTP <span class="mono">200 OK</span> with <span class="mono">Idempotent-Replay: true</span> and no extra deliveries.</li>
+    <li>Same key + different content → returns HTTP <span class="mono">409 Conflict</span>.</li>
+    <li>Retention: keys remain enforced for the lifetime of the stored event record.</li>
+  </ul>
+  <p class="muted mb-0">Stable JSON envelope delivered identically across all retries:</p>
+  <pre class="code-block mt-1">{"id":"&lt;event-uuid&gt;","type":"order.created","created_at":"2026-12-29T12:00:00Z","data":{"order_id":"ord_1001"}}</pre>
+</div>
+
+<div class="card">
+  <h2 class="card-title">3. Webhook Headers &amp; HMAC-SHA256 Signing</h2>
+  <ul class="muted">
+    <li><span class="mono">X-Webhook-Event-Id</span> — stable across automatic retries and manual replays.</li>
+    <li><span class="mono">X-Webhook-Delivery-Id</span> — stable across automatic retries; fresh UUID for manual replays.</li>
+    <li><span class="mono">X-Webhook-Attempt</span> — 1-based attempt counter for the delivery.</li>
+    <li><span class="mono">X-Webhook-Timestamp</span> — fresh Unix epoch seconds generated per attempt.</li>
+    <li><span class="mono">X-Webhook-Signature</span> — <span class="mono">t=&lt;timestamp&gt;,v1=&lt;hex_hmac_sha256&gt;</span></li>
+  </ul>
+  <p class="muted">Signed message format: <span class="mono">f"{timestamp}.".encode("ascii") + raw_body_bytes</span></p>
+  <pre class="code-block">import hashlib, hmac, time
+
+def verify_webhook(secret: str, raw_body: bytes, signature_header: str, tolerance: int = {{ timestamp_tolerance }}) -> bool:
+    parts = dict(item.split("=", 1) for item in signature_header.split(",") if "=" in item)
+    ts = int(parts["t"])
+    received_sig = parts["v1"]
+    if abs(int(time.time()) - ts) > tolerance:
+        return False
+    signed = str(ts).encode("ascii") + b"." + raw_body
+    expected = hmac.new(secret.encode("utf-8"), signed, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, received_sig)</pre>
+</div>
+
+<div class="card">
+  <h2 class="card-title">4. Retry Policy &amp; Defaults</h2>
+  <div class="kv-grid">
+    <div>
+      <div class="kv-label">Max Attempts</div>
+      <div class="kv-value mono">{{ max_attempts }}</div>
+    </div>
+    <div>
+      <div class="kv-label">Base Delay</div>
+      <div class="kv-value mono">{{ base_delay }}s</div>
+    </div>
+    <div>
+      <div class="kv-label">Max Backoff Delay</div>
+      <div class="kv-value mono">{{ max_delay }}s</div>
+    </div>
+    <div>
+      <div class="kv-label">Retry-After Cap</div>
+      <div class="kv-value mono">{{ retry_after_max }}s</div>
+    </div>
+  </div>
+  <ul class="muted mt-2 mb-0">
+    <li><strong>Success:</strong> HTTP <span class="mono">2xx</span>.</li>
+    <li><strong>Retryable:</strong> network errors, timeouts, HTTP <span class="mono">408</span>, <span class="mono">429</span>, and <span class="mono">5xx</span>.</li>
+    <li><strong>Terminal failure (exhausted):</strong> other HTTP statuses (including redirects), TLS errors, blocked SSRF destinations.</li>
+    <li><strong>Backoff formula:</strong> capped exponential delay with jitter in <span class="mono">[cap / 2, cap]</span>.</li>
+    <li><strong>Response reads:</strong> capped at {{ response_read_max_bytes }} bytes; redirects are disabled.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2 class="card-title">5. Destination Safety (SSRF Protection)</h2>
+  <p class="muted">
+    Only <span class="mono">http://</span> and <span class="mono">https://</span> URLs without embedded credentials are permitted.
+    DNS is resolved once, every returned IP is checked (blocking loopback, private, link-local, reserved, CGNAT, cloud metadata, and IPv4-mapped IPv6 addresses),
+    and the outbound TCP socket connects directly to the validated IP while preserving the HTTP <span class="mono">Host</span> header, TLS certificate verification, and SNI.
+  </p>
+  <p class="muted mb-0">
+    Explicit local development allowlist:
+    {% for host, port in allowed_local_destinations %}
+      <span class="tag">{{ host }}:{{ port }}</span>
+    {% empty %}
+      <span class="dim">None</span>
+    {% endfor %}
+  </p>
+</div>
+{% endblock %}

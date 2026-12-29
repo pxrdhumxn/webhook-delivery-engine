@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{% if is_edit %}Edit{% else %}New{% endif %} Endpoint — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{% if is_edit %}Edit Endpoint{% else %}Register Destination Endpoint{% endif %}</h1>
+    <p class="page-subtitle">
+      {% if is_edit %}
+        Changes to subscriptions affect future events. Existing deliveries retain their snapshotted URL.
+      {% else %}
+        A unique HMAC-SHA256 signing secret will be generated and shown once after creation.
+      {% endif %}
+    </p>
+  </div>
+  <div class="header-actions">
+    <a class="btn btn-ghost" href="{% if is_edit %}{% url 'webhooks:endpoint_detail' endpoint.id %}{% else %}{% url 'webhooks:endpoint_list' %}{% endif %}">Cancel</a>
+  </div>
+</div>
+
+<div class="card" style="max-width: 720px;">
+  {% if form.non_field_errors %}
+    <div class="alert alert-error">
+      {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+    </div>
+  {% endif %}
+
+  <form method="post" class="form-stack">
+    {% csrf_token %}
+    <div class="form-field">
+      <label for="{{ form.name.id_for_label }}">Name</label>
+      {{ form.name }}
+      {% for err in form.name.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.url.id_for_label }}">Destination URL</label>
+      {{ form.url }}
+      <div class="field-help">{{ form.url.help_text }}</div>
+      {% if allowed_local_destinations %}
+        <div class="field-help">
+          Local development allowlist exception:
+          {% for host, port in allowed_local_destinations %}
+            <span class="tag">{{ host }}:{{ port }}</span>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% for err in form.url.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.event_types_text.id_for_label }}">Subscribed Event Types</label>
+      {{ form.event_types_text }}
+      <div class="field-help">{{ form.event_types_text.help_text }}</div>
+      {% for err in form.event_types_text.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.timeout_seconds.id_for_label }}">Request Timeout (seconds)</label>
+      {{ form.timeout_seconds }}
+      <div class="field-help">{{ form.timeout_seconds.help_text }}</div>
+      {% for err in form.timeout_seconds.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+    </div>
+
+    <div class="form-field">
+      <label for="{{ form.description.id_for_label }}">Description</label>
+      {{ form.description }}
+      {% for err in form.description.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+    </div>
+
+    <div class="alert alert-info mb-0">
+      Custom outbound HTTP headers are intentionally not supported in v1. Only standard content and Webhook Delivery Engine signature headers are sent.
+    </div>
+
+    <div class="header-actions">
+      <button type="submit" class="btn btn-primary">{% if is_edit %}Save Changes{% else %}Create Endpoint{% endif %}</button>
+      <a class="btn btn-ghost" href="{% if is_edit %}{% url 'webhooks:endpoint_detail' endpoint.id %}{% else %}{% url 'webhooks:endpoint_list' %}{% endif %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

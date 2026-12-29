@@ -1,0 +1,61 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account — Webhook Delivery Engine</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+  <main class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark">WH</span>
+        <div>
+          <div class="brand-title">Webhook Delivery Engine</div>
+          <div class="brand-subtitle">Isolated owner-scoped workspace</div>
+        </div>
+      </div>
+
+      <h1 class="auth-title">Create account</h1>
+      <p class="muted mb-2">Every account has strictly isolated endpoints, events, and deliveries.</p>
+
+      {% if form.non_field_errors %}
+        <div class="alert alert-error">
+          {% for err in form.non_field_errors %}{{ err }}{% endfor %}
+        </div>
+      {% endif %}
+
+      <form method="post" class="form-stack">
+        {% csrf_token %}
+        <div class="form-field">
+          <label for="{{ form.username.id_for_label }}">Username</label>
+          {{ form.username }}
+          {% for err in form.username.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+        </div>
+        <div class="form-field">
+          <label for="{{ form.email.id_for_label }}">Email</label>
+          {{ form.email }}
+          {% for err in form.email.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+        </div>
+        <div class="form-field">
+          <label for="{{ form.password1.id_for_label }}">Password</label>
+          {{ form.password1 }}
+          {% for err in form.password1.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+        </div>
+        <div class="form-field">
+          <label for="{{ form.password2.id_for_label }}">Confirm password</label>
+          {{ form.password2 }}
+          {% for err in form.password2.errors %}<div class="field-error">{{ err }}</div>{% endfor %}
+        </div>
+        <button type="submit" class="btn btn-primary">Create account</button>
+      </form>
+
+      <div class="auth-footer">
+        Already registered? <a href="{% url 'accounts:login' %}">Sign in</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

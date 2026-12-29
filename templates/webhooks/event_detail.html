@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Event {{ event.event_type }} — Webhook Delivery Engine{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title"><span class="tag" style="font-size:16px;">{{ event.event_type }}</span></h1>
+    <p class="page-subtitle mono">Event ID: {{ event.id }}</p>
+  </div>
+  <div class="header-actions">
+    <a class="btn btn-ghost" href="{% url 'webhooks:event_list' %}">Back to Events</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="kv-grid">
+    <div>
+      <div class="kv-label">Published</div>
+      <div class="kv-value">{{ event.created_at|date:"Y-m-d H:i:s" }} UTC</div>
+    </div>
+    <div>
+      <div class="kv-label">Idempotency Key</div>
+      <div class="kv-value mono">{{ event.idempotency_key|default:"None" }}</div>
+    </div>
+    <div>
+      <div class="kv-label">Envelope Size</div>
+      <div class="kv-value mono">{{ envelope_size_bytes }} bytes</div>
+    </div>
+    <div>
+      <div class="kv-label">Payload Fingerprint (SHA-256)</div>
+      <div class="kv-value mono truncate" title="{{ event.payload_sha256 }}">{{ event.payload_sha256 }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="two-col">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Event Payload</h2>
+    </div>
+    <pre class="code-block">{{ pretty_payload }}</pre>
+  </div>
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">Signed Wire Envelope</h2>
+      <span class="dim" style="font-size:12px;">Exact bytes preserved across retries</span>
+    </div>
+    <pre class="code-block">{{ pretty_envelope }}</pre>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">Deliveries ({{ deliveries|length }})</h2>
+  </div>
+  {% if deliveries %}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Delivery ID</th>
+            <th>Endpoint</th>
+            <th>Snapshotted URL</th>
+            <th>Status</th>
+            <th>HTTP</th>
+            <th>Attempts</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in deliveries %}
+            <tr>
+              <td class="mono">
+                <a href="{% url 'webhooks:delivery_detail' d.id %}">{{ d.id }}</a>
+                {% if d.is_replay %}<span class="tag tag-replay">replay</span>{% endif %}
+              </td>
+              <td>{{ d.endpoint.name }}</td>
+              <td class="mono truncate" title="{{ d.destination_url }}">{{ d.destination_url }}</td>
+              <td><span class="badge badge-{{ d.status }}">{{ d.get_status_display }}</span></td>
+              <td class="mono">{{ d.last_status_code|default:"—" }}</td>
+              <td class="mono">{{ d.attempt_count }}/{{ d.max_attempts }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state">
+      <h3>0 matching endpoints</h3>
+      <p>This event was recorded durably, but no active or paused endpoint was subscribed to <span class="mono">{{ event.event_type }}</span> when it was published.</p>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}
